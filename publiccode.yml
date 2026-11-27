@@ -3,7 +3,7 @@ publiccodeYmlVersion: "0"
 
 name: eduwisp-wellbeing
 url: "https://github.com/EduWISP/eduwisp-wellbeing"
-landingURL: "https://eduwisp.github.io/docs/moduli/cyberbullismo/"
+landingURL: "https://eduwisp.org/docs/moduli/cyberbullismo/"
 platforms:
   - web
   - linux
@@ -23,14 +23,14 @@ intendedAudience:
 description:
   it:
     shortDescription: "EduWISP — Cyberbullismo e benessere digitale"
-    longDescription: "Canale di segnalazione, gestione riservata dei casi di cyberbullismo, prevenzione e benessere digitale. Non è uno strumento di sorveglianza. Fa parte di EduWISP, piattaforma open source e gratuita per la gestione dei dispositivi digitali di proprietà delle scuole, con MDM, gestione scolastica, Family Control e prevenzione del cyberbullismo. Il progetto è in fase di progettazione e rispetta come vincolo bloccante il GDPR e la normativa italiana su privacy e minori. Documentazione: https://eduwisp.github.io/docs/"
-    documentation: "https://eduwisp.github.io/docs/"
+    longDescription: "Canale di segnalazione, gestione riservata dei casi di cyberbullismo, prevenzione e benessere digitale. Non è uno strumento di sorveglianza. Fa parte di EduWISP, piattaforma open source e gratuita per la gestione dei dispositivi digitali di proprietà delle scuole, con MDM, gestione scolastica, Family Control e prevenzione del cyberbullismo. Il progetto è in fase di progettazione e rispetta come vincolo bloccante il GDPR e la normativa italiana su privacy e minori. Documentazione: https://eduwisp.org/docs/"
+    documentation: "https://eduwisp.org/docs/"
     features:
       - "Cyberbullismo e benessere digitale"
   en:
     shortDescription: "EduWISP — Cyberbullying & digital wellbeing"
-    longDescription: "Reporting channel, confidential cyberbullying case management, prevention and digital wellbeing. Not a surveillance tool. Part of EduWISP, a free and open-source platform to manage school-owned digital devices, with MDM, school management, family control and cyberbullying prevention. The project is in the design phase and treats GDPR and Italian law on privacy and minors as a blocking constraint. Documentation: https://eduwisp.github.io/docs/en/"
-    documentation: "https://eduwisp.github.io/docs/en/"
+    longDescription: "Reporting channel, confidential cyberbullying case management, prevention and digital wellbeing. Not a surveillance tool. Part of EduWISP, a free and open-source platform to manage school-owned digital devices, with MDM, school management, family control and cyberbullying prevention. The project is in the design phase and treats GDPR and Italian law on privacy and minors as a blocking constraint. Documentation: https://eduwisp.org/docs/en/"
+    documentation: "https://eduwisp.org/docs/en/"
     features:
       - "Cyberbullying & digital wellbeing"
 
