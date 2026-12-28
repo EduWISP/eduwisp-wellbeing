@@ -192,6 +192,7 @@ def apri(user, report, *, vedi_come=False) -> dict:
     dati = {
         "uid": str(report.uid),
         "tipo": report.kind,
+        "riguarda": report.about,
         "stato": report.status,
         "dove": report.place,
         "da_quando": report.since,
@@ -214,11 +215,12 @@ def apri(user, report, *, vedi_come=False) -> dict:
     return dati
 
 
-def _nuova(org, kind, student, testo, dove, da_quando, docente, genitore, etichetta):
+def _nuova(org, kind, student, testo, dove, da_quando, docente, genitore, etichetta, riguarda="me"):
     with transaction.atomic():
         report = Report(
             organization=org,
             kind=kind,
+            about=riguarda or "me",
             student=student,
             reported_by=genitore,
             reported_teacher=docente,
@@ -247,10 +249,21 @@ def _nuova(org, kind, student, testo, dove, da_quando, docente, genitore, etiche
     return report
 
 
-def crea_da_studente(student, kind, *, testo="", dove="", da_quando="", docente=None):
-    """Segnalazione inviata dall'app Studente del tablet di ``student``."""
+def crea_da_studente(
+    student, kind, *, testo="", dove="", da_quando="", docente=None, riguarda="me"
+):
+    """Segnalazione inviata dall'app Studente del tablet di ``student``: per sé o per compagni."""
     return _nuova(
-        student.organization, kind, student, testo, dove, da_quando, docente, None, "studente"
+        student.organization,
+        kind,
+        student,
+        testo,
+        dove,
+        da_quando,
+        docente,
+        None,
+        "studente",
+        riguarda,
     )
 
 

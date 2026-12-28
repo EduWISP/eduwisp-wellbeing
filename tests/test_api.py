@@ -55,6 +55,20 @@ def test_studente_segnala_bullismo(s):
 def test_studente_segnala_docente_della_classe(s):
     r = segnala(tablet(s), kind="docente", text="Urla sempre.", teacher=s.docente.pk)
     assert r.status_code == 201
+    assert Report.objects.get(uid=r.json()["id"]).about == "me"
+
+
+def test_studente_segnala_per_i_compagni(s):
+    r = segnala(
+        tablet(s),
+        kind="docente",
+        text="Umilia due compagni.",
+        teacher=s.docente.pk,
+        about="compagni",
+    )
+    assert r.status_code == 201
+    assert Report.objects.get(uid=r.json()["id"]).about == "compagni"
+    assert segnala(tablet(s), kind="bullismo", text="x", about="tutti").status_code == 400
 
 
 def test_docente_fuori_classe_rifiutato(s):

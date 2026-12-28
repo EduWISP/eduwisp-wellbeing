@@ -56,6 +56,13 @@ class ReportKind(models.TextChoices):
     DOCENTE = "docente", "comportamento scorretto di un docente"
 
 
+class ReportAbout(models.TextChoices):
+    """Chi riguarda la segnalazione: chi la fa o dei compagni (per conto di chi non osa)."""
+
+    ME = "me", "chi segnala"
+    COMPAGNI = "compagni", "uno o più compagni"
+
+
 class ReportStatus(models.TextChoices):
     RICEVUTA = "ricevuta", "ricevuta"
     IN_CARICO = "in_carico", "presa in carico"
@@ -74,6 +81,9 @@ class Report(OrganizationOwned):
 
     uid = models.UUIDField("identificativo", default=uuid.uuid4, unique=True, editable=False)
     kind = models.CharField("tipo", max_length=20, choices=ReportKind.choices)
+    about = models.CharField(
+        "riguarda", max_length=10, choices=ReportAbout.choices, default=ReportAbout.ME
+    )
     status = models.CharField(
         "stato", max_length=20, choices=ReportStatus.choices, default=ReportStatus.RICEVUTA
     )

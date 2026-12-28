@@ -102,6 +102,7 @@ class SegnalazioneTablet(_DalTablet):
                 dove=data.get("place", ""),
                 da_quando=data.get("since", ""),
                 docente=_docente(s, data.get("teacher")),
+                riguarda=data.get("about", "me"),
             )
         except ValidationError as e:
             return error("invalid_request", " ".join(e.messages), 400)
