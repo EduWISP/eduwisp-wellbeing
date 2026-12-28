@@ -6,8 +6,11 @@ La posizione si calcola una volta, dalle letture dei beacon mandate dal tablet a
 dell'SOS; le letture non si salvano. Ogni apertura e ogni cambio finiscono nel registro.
 """
 
+import hashlib
+import hmac
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -19,7 +22,7 @@ from eduwisp_school.planimetrie import dentro, stima_posizione
 from eduwisp_users import push
 from eduwisp_users.models import Membership, Role
 
-from .models import CONSERVAZIONE_GIORNI, SosAlert, SosStatus
+from .models import SosAlert, SosOutcome, SosStatus
 
 ANNULLA_SECONDI = 10
 MAX_TESTO_ESITO = 1000
@@ -129,8 +132,9 @@ def annulla(student, sos, now=None):
         raise ValidationError("Non si può più annullare: qualcuno sta già arrivando.")
     sos.status = SosStatus.ANNULLATO
     sos.closed_at = now
-    sos.delete_after = (now + timedelta(days=CONSERVAZIONE_GIORNI)).date()
-    sos.save(update_fields=["status", "closed_at", "delete_after"])
+    sos.outcome_kind = SosOutcome.ERRORE
+    sos.delete_after = None
+    sos.save(update_fields=["status", "closed_at", "outcome_kind", "delete_after"])
     record(
         Action.SOS_UPDATE,
         actor=None,
@@ -197,6 +201,7 @@ def dati(sos, r) -> dict:
     }
     if r == SCUOLA:
         d["esito"] = sos.esito
+        d["tipo_esito"] = sos.outcome_kind
     return d
 
 
@@ -218,11 +223,41 @@ def sto_andando(user, sos, *, vedi_come=False):
     _avvisa(sos)
 
 
-def chiudi(user, sos, esito, *, vedi_come=False):
+def sigillo(sos) -> str:
+    """Firma elettronica semplice dell'archiviazione: cambia se cambia anche una virgola."""
+    testo = "|".join(
+        [
+            str(sos.uid),
+            sos.outcome_kind,
+            sos.esito,
+            str(sos.closed_by_id),
+            sos.closed_at.isoformat(),
+        ]
+    )
+    chiave = hashlib.sha256(("eduwisp-sos-sigillo:" + settings.SECRET_KEY).encode()).digest()
+    return hmac.new(chiave, testo.encode(), hashlib.sha256).hexdigest()
+
+
+def sigillo_valido(sos) -> bool:
+    return bool(sos.seal) and hmac.compare_digest(sos.seal, sigillo(sos))
+
+
+MIN_MOTIVAZIONE = 20
+
+
+def chiudi(user, sos, esito, *, tipo=SosOutcome.ALTRO, password=None, vedi_come=False):
+    """Archivia l'SOS con com'è andata: non si cancella mai, resta per le autorità."""
     _controlla(user, sos, vedi_come, solo_scuola=True)
     esito = str(esito or "").strip()
     if not esito:
         raise ValidationError("Scrivi in una riga com'è andata.")
+    if tipo not in SosOutcome.values:
+        raise ValidationError("Esito non valido.")
+    if tipo in (SosOutcome.FALSO, SosOutcome.INFONDATO) and len(esito) < MIN_MOTIVAZIONE:
+        raise ValidationError("Spiega perché l'SOS è falso o infondato (almeno 20 caratteri).")
+    # Chi archivia firma confermando la propria password.
+    if not password or not user.check_password(password):
+        raise PermissionDenied("Per archiviare conferma la tua password.")
     if sos.status in (SosStatus.CHIUSO, SosStatus.ANNULLATO):
         raise ValidationError("L'SOS è già chiuso.")
     now = timezone.now()
@@ -230,14 +265,27 @@ def chiudi(user, sos, esito, *, vedi_come=False):
     sos.closed_at = now
     sos.closed_by = user
     sos.esito = esito[:MAX_TESTO_ESITO]
-    sos.delete_after = (now + timedelta(days=CONSERVAZIONE_GIORNI)).date()
-    sos.save(update_fields=["status", "closed_at", "closed_by", "outcome_cipher", "delete_after"])
+    sos.outcome_kind = tipo
+    sos.delete_after = None
+    sos.seal = sigillo(sos)
+    sos.save(
+        update_fields=[
+            "seal",
+            "status",
+            "closed_at",
+            "closed_by",
+            "outcome_kind",
+            "outcome_cipher",
+            "delete_after",
+        ]
+    )
     record(
         Action.SOS_UPDATE,
         actor=user,
         organization=sos.organization,
         sos=str(sos.uid),
-        stato="chiuso",
+        stato="archiviato",
+        esito=tipo,
     )
     _avvisa(sos)
 

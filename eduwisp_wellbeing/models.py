@@ -196,6 +196,16 @@ class SosStatus(models.TextChoices):
     ANNULLATO = "annullato", "annullato dallo studente"
 
 
+class SosOutcome(models.TextChoices):
+    """Com'è finito un SOS: documentato all'archiviazione (scelta di Michele, 29 dicembre 2026)."""
+
+    PERICOLO = "pericolo", "pericolo reale"
+    FALSO = "falso", "falso allarme"
+    INFONDATO = "infondato", "infondato"
+    ERRORE = "errore", "errore dello studente"
+    ALTRO = "altro", "altro"
+
+
 class SosAlert(OrganizationOwned):
     """SOS lanciato dal tablet personale di uno studente (ADR-0045).
 
@@ -239,6 +249,9 @@ class SosAlert(OrganizationOwned):
     closed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+    outcome_kind = models.CharField(max_length=20, choices=SosOutcome.choices, blank=True)
+    # Firma di chi archivia: HMAC-SHA256 di id, esito, motivazione, autore e data.
+    seal = models.CharField(max_length=64, blank=True, editable=False)
     outcome_cipher = models.TextField(blank=True, editable=False)
     delete_after = models.DateField(null=True, blank=True)
     legal_hold = models.CharField(max_length=200, blank=True)

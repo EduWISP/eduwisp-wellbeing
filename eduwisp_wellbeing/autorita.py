@@ -15,12 +15,12 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
-
 from eduwisp_audit.log import record
 from eduwisp_audit.models import Action
 
 from .models import Report, ReportNote, SosAlert
 from .regole import _dirigenza
+from .sos import sigillo_valido
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +72,10 @@ def _sos(s):
         "risposto_il": _data(s.responded_at),
         "chiuso_il": _data(s.closed_at),
         "chiuso_da": _persona(s.closed_by),
+        "tipo_esito": s.outcome_kind,
         "esito": s.esito,
+        "firma": s.seal,
+        "firma_valida": sigillo_valido(s) if s.seal else None,
     }
 
 

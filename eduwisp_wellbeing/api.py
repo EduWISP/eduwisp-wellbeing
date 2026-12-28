@@ -289,7 +289,14 @@ class AzioneSos(BaseApp):
         if azione == "vado":
             sos.sto_andando(ctx.user, a, vedi_come=ctx.vedi_come)
         elif azione == "chiudi":
-            sos.chiudi(ctx.user, a, request.data.get("esito", ""), vedi_come=ctx.vedi_come)
+            sos.chiudi(
+                ctx.user,
+                a,
+                request.data.get("esito", ""),
+                tipo=request.data.get("tipo") or "altro",
+                password=request.data.get("password"),
+                vedi_come=ctx.vedi_come,
+            )
         else:
             raise Http404
         return Response(sos.dati(a, sos.ruolo(ctx.user, a)))

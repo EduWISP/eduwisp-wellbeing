@@ -8,8 +8,8 @@ import pytest
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
-
 from eduwisp_audit.models import Action, AuditEvent
+
 from eduwisp_wellbeing import autorita, regole
 from eduwisp_wellbeing.models import Report, ReportKind
 

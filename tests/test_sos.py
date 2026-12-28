@@ -4,6 +4,8 @@
 
 from datetime import timedelta
 
+import pytest
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 from eduwisp_audit.models import AuditEvent
 from eduwisp_school.models import FloorPlan, PlanBeacon, PlanZone
@@ -15,6 +17,7 @@ from .test_api import app, tablet
 
 T = "/api/protocol/v0/sos"
 A = "/api/app/v1/sos"
+PW = "x-non-usata-1"
 U = "e2c56db5-dffb-48d2-b060-d0f5a71096e0"
 
 
@@ -98,7 +101,11 @@ def test_sto_andando_e_chiusura(s):
         app(s.coordinatore).post(f"{A}/{uid}/chiudi", {"esito": ""}, format="json").status_code
         == 400
     )
-    r = app(s.coordinatore).post(f"{A}/{uid}/chiudi", {"esito": "Tutto a posto"}, format="json")
+    senza = app(s.coordinatore).post(f"{A}/{uid}/chiudi", {"esito": "Tutto a posto"}, format="json")
+    assert senza.status_code == 403
+    r = app(s.coordinatore).post(
+        f"{A}/{uid}/chiudi", {"esito": "Tutto a posto", "password": PW}, format="json"
+    )
     assert r.json()["stato"] == "chiuso"
     a = SosAlert.objects.get()
     assert "posto" not in a.outcome_cipher and a.esito == "Tutto a posto"
@@ -119,12 +126,35 @@ def test_lo_studente_annulla_entro_dieci_secondi(s):
     assert app(s.docente).get(A).json()["attivi"] == []
 
 
-def test_cancellazione_dopo_un_anno(s):
+def test_sos_archiviato_mai_cancellato(s):
     lancia(s)
     a = SosAlert.objects.get()
-    sos.chiudi(s.docente, a, "ok")
-    assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=364)) == 0
-    assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=367)) == 1
+    with pytest.raises(ValidationError):
+        sos.chiudi(s.docente, a, "ok", tipo="boh", password=PW)
+    with pytest.raises(ValidationError):
+        sos.chiudi(s.docente, a, "scherzo", tipo="falso", password=PW)
+    with pytest.raises(PermissionDenied):
+        sos.chiudi(
+            s.docente, a, "Nessun pericolo, scherzo tra compagni.", tipo="falso", password="no"
+        )
+    motivo = "Nessun pericolo, scherzo tra compagni."
+    sos.chiudi(s.docente, a, motivo, tipo="falso", password=PW)
+    a.refresh_from_db()
+    assert a.outcome_kind == "falso" and a.delete_after is None
+    assert a.closed_by == s.docente and sos.sigillo_valido(a)
+    a.esito = "Testo cambiato dopo"
+    assert not sos.sigillo_valido(a)
+    assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=3650)) == 0
+    assert SosAlert.objects.filter(pk=a.pk).exists()
+
+
+def test_chiusura_dall_app_con_tipo(s):
+    lancia(s)
+    uid = SosAlert.objects.get().uid
+    r = app(s.docente).post(
+        f"{A}/{uid}/chiudi", {"esito": "Risolto", "tipo": "pericolo", "password": PW}, format="json"
+    )
+    assert r.status_code == 200 and r.json()["tipo_esito"] == "pericolo"
 
 
 def test_avviso_immediato_a_chi_vede_l_sos(s, monkeypatch):
