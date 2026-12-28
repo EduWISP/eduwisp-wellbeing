@@ -2,6 +2,9 @@
 
 ## Non rilasciato / Unreleased
 
+- Estrazione per le autorità: comando `estrai_per_autorita` per l'amministratore IT (riferimento della richiesta obbligatorio, file 0600, impronta SHA-256), registrata nel registro, con blocco della cancellazione (`--sblocca` per toglierlo) ed email a dirigente e vicepresidi senza il contenuto. / *Authority export with legal hold and notice to the head teacher.*
+- SOS: non si cancellano più, si archiviano. Chi archivia sceglie l'esito (pericolo reale, falso allarme, infondato, errore, altro), spiega il perché (almeno 20 caratteri per falso e infondato) e firma confermando la propria password; il server sigilla l'archiviazione (HMAC-SHA256) e ogni modifica successiva si riconosce. / *SOS alerts are archived with a signed, documented outcome.*
+
 - Segnalazioni: campo «riguarda» (chi segnala, oppure uno o più compagni che non hanno il coraggio di farlo), dal tablet (`about`) e nel dettaglio per chi la riceve. / *Reports record whether they concern the reporter or classmates.*
 
 - Le segnalazioni di bullismo e cyberbullismo restano fino alla fine prevista della quinta superiore dello studente (dalla classe attuale o, senza classe, dall'età), mai meno di un anno dopo la chiusura; se lo studente è ancora iscritto la cancellazione si rinvia. Le altre segnalazioni restano un anno. / *Bullying reports are kept until the end of the student's upper secondary school.*

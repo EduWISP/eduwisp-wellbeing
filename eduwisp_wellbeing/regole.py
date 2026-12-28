@@ -339,7 +339,9 @@ def cancella_scadute(oggi=None) -> int:
     """Cancella le segnalazioni chiuse da più del periodo di conservazione."""
     oggi = oggi or timezone.localdate()
     scadute = []
-    for r in Report.objects.filter(delete_after__lt=oggi).select_related("organization", "student"):
+    for r in Report.objects.filter(delete_after__lt=oggi, legal_hold="").select_related(
+        "organization", "student"
+    ):
         # Uno studente bocciato o ancora iscritto: il bullismo resta fino alla nuova fine prevista.
         if r.kind == ReportKind.BULLISMO and _classe_attuale(r.student) is not None:
             fine = fine_percorso(r.student)
