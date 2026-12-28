@@ -9,6 +9,7 @@
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from eduwisp_apps.policy import studente_del_dispositivo
@@ -38,11 +39,15 @@ def docenti_della_classe(student):
     )
     if iscrizione is None:
         return []
+    classe = iscrizione.school_class
     utenti = {
         a.teacher
+        # Un incarico su tutta la sezione vale per ogni sua classe (come in eduwisp_school).
         for a in TeachingAssignment.objects.filter(
-            school_class=iscrizione.school_class, school_year__is_current=True
-        ).select_related("teacher")
+            organization=student.organization, school_year=classe.school_year
+        )
+        .filter(Q(school_class=classe) | Q(school_class__isnull=True, section=classe.section_id))
+        .select_related("teacher")
     }
     return sorted(
         ({"id": u.pk, "name": u.get_full_name() or u.get_username()} for u in utenti),
