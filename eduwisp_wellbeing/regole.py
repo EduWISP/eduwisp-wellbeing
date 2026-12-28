@@ -17,7 +17,7 @@ Regole:
 - il «vedi come» non apre mai una segnalazione.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -26,8 +26,10 @@ from django.utils import timezone
 from eduwisp_audit.log import record
 from eduwisp_audit.models import Action
 from eduwisp_school.models import (
+    LEVEL_YEARS,
     AssignmentKind,
     Guardian,
+    SchoolLevel,
     StudentEnrollment,
     TeachingAssignment,
 )
@@ -57,6 +59,35 @@ def _classe_attuale(student):
         .first()
     )
     return iscrizione.school_class if iscrizione else None
+
+
+#: Anni di scuola dopo l'ordine attuale, fino alla quinta superiore.
+ANNI_DOPO = {SchoolLevel.PRIMARIA: 8, SchoolLevel.SECONDARIA_1: 5, SchoolLevel.SECONDARIA_2: 0}
+
+
+def fine_percorso(student):
+    """Fine prevista della quinta superiore (31 agosto), dalla classe attuale o dall'età."""
+    classe = _classe_attuale(student)
+    if classe is not None:
+        livello = classe.section.site.level
+        if livello in ANNI_DOPO:
+            resta = LEVEL_YEARS[livello] - classe.year_number + ANNI_DOPO[livello]
+            fine = classe.school_year.end_date
+            return date(fine.year + max(resta, 0), 8, 31)
+    if student.birth_date:
+        # Di regola la quinta superiore finisce l'estate in cui si compiono 19 anni.
+        return date(student.birth_date.year + 19, 8, 31)
+    return None
+
+
+def scadenza(report, adesso):
+    """Bullismo e cyberbullismo restano fino alla fine del percorso scolastico (scelta di
+    Michele, 29 dicembre 2026); le altre segnalazioni un anno dopo la chiusura."""
+    minimo = (adesso + timedelta(days=CONSERVAZIONE_GIORNI)).date()
+    if report.kind != ReportKind.BULLISMO:
+        return minimo
+    fine = fine_percorso(report.student)
+    return max(minimo, fine) if fine else minimo
 
 
 def _coordinatori(student):
@@ -259,7 +290,7 @@ def chiudi(user, report, motivo, *, vedi_come=False):
     report.status = ReportStatus.CHIUSA
     report.closed_at = adesso
     report.closed_reason = motivo[:300]
-    report.delete_after = (adesso + timedelta(days=CONSERVAZIONE_GIORNI)).date()
+    report.delete_after = scadenza(report, adesso)
     report.save(update_fields=["status", "closed_at", "closed_reason", "delete_after"])
     record(
         Action.REPORT_UPDATE,
@@ -294,7 +325,16 @@ def aggiungi_nota(user, report, testo, *, vedi_come=False):
 def cancella_scadute(oggi=None) -> int:
     """Cancella le segnalazioni chiuse da più del periodo di conservazione."""
     oggi = oggi or timezone.localdate()
-    scadute = list(Report.objects.filter(delete_after__lt=oggi).select_related("organization"))
+    scadute = []
+    for r in Report.objects.filter(delete_after__lt=oggi).select_related("organization", "student"):
+        # Uno studente bocciato o ancora iscritto: il bullismo resta fino alla nuova fine prevista.
+        if r.kind == ReportKind.BULLISMO and _classe_attuale(r.student) is not None:
+            fine = fine_percorso(r.student)
+            if fine and fine >= oggi:
+                r.delete_after = fine
+                r.save(update_fields=["delete_after"])
+                continue
+        scadute.append(r)
     for r in scadute:
         record(
             Action.REPORT_DELETE,
