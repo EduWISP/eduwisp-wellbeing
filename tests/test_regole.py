@@ -2,12 +2,13 @@
 # Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
 """Isolamento delle segnalazioni: chi riceve, chi non vede mai, registro e conservazione."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 from eduwisp_audit.models import Action, AuditEvent
+from eduwisp_school.models import StudentEnrollment
 from eduwisp_users.models import Membership
 
 from eduwisp_wellbeing import regole
@@ -104,7 +105,7 @@ def test_accesso_negato_registrato(s):
 
 
 def test_stati_e_cancellazione_dopo_un_anno(s):
-    r = regole.crea_da_studente(s.studente, ReportKind.BULLISMO, testo="x")
+    r = regole.crea_da_studente(s.studente, ReportKind.DOCENTE, testo="x", docente=s.docente)
     regole.prendi_in_carico(s.coordinatore, r)
     with pytest.raises(ValidationError):
         regole.chiudi(s.coordinatore, r, "")
@@ -151,3 +152,33 @@ def test_avviso_immediato_mai_al_docente_segnalato(s, monkeypatch):
     monkeypatch.setattr(regole.push, "avvisa", lambda utenti: avvisati.append(nomi(utenti)))
     regole.crea_da_studente(s.studente, ReportKind.DOCENTE, testo="urla", docente=s.docente)
     assert avvisati == [{"coordinatore", "dirigente", "vice", "mamma", "papa"}]
+
+
+def test_bullismo_resta_fino_alla_fine_della_quinta_superiore(s):
+    # Seconda media, anno che finisce il 31 agosto 2027: ancora 1 anno di medie e 5 di superiori.
+    r = regole.crea_da_studente(s.studente, ReportKind.BULLISMO, testo="x")
+    regole.chiudi(s.coordinatore, r, "risolto")
+    r.refresh_from_db()
+    assert r.delete_after == date(2033, 8, 31)
+    assert regole.cancella_scadute(oggi=date(2033, 8, 31)) == 0
+    assert regole.cancella_scadute(oggi=date(2033, 9, 1)) == 1
+
+
+def test_bullismo_senza_classe_conta_dall_eta(s):
+    StudentEnrollment.objects.filter(student=s.studente).delete()
+    s.studente.birth_date = date(2015, 3, 1)
+    s.studente.save()
+    r = regole.crea_da_studente(s.studente, ReportKind.BULLISMO, testo="x")
+    regole.chiudi(s.dirigente, r, "risolto")
+    r.refresh_from_db()
+    assert r.delete_after == date(2034, 8, 31)
+
+
+def test_bullismo_di_chi_e_ancora_iscritto_non_si_cancella(s):
+    r = regole.crea_da_studente(s.studente, ReportKind.BULLISMO, testo="x")
+    regole.chiudi(s.coordinatore, r, "risolto")
+    # Data già passata ma lo studente è ancora iscritto (per esempio bocciato): si rinvia.
+    Report.objects.filter(pk=r.pk).update(delete_after=date(2027, 1, 1))
+    assert regole.cancella_scadute(oggi=date(2027, 6, 1)) == 0
+    r.refresh_from_db()
+    assert r.delete_after == date(2033, 8, 31)
