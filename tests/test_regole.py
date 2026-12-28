@@ -144,3 +144,10 @@ def test_referente_deve_essere_docente(s):
         ref.full_clean()
     assert Membership.objects.filter(user=s.mamma).exists()
     assert timezone.now()
+
+
+def test_avviso_immediato_mai_al_docente_segnalato(s, monkeypatch):
+    avvisati = []
+    monkeypatch.setattr(regole.push, "avvisa", lambda utenti: avvisati.append(nomi(utenti)))
+    regole.crea_da_studente(s.studente, ReportKind.DOCENTE, testo="urla", docente=s.docente)
+    assert avvisati == [{"coordinatore", "dirigente", "vice", "mamma", "papa"}]

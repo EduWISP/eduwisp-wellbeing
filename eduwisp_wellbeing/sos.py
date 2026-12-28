@@ -16,6 +16,7 @@ from eduwisp_audit.log import record
 from eduwisp_audit.models import Action
 from eduwisp_school.models import Guardian, PlanBeacon, StudentEnrollment
 from eduwisp_school.planimetrie import dentro, stima_posizione
+from eduwisp_users import push
 from eduwisp_users.models import Membership, Role
 
 from .models import CONSERVAZIONE_GIORNI, SosAlert, SosStatus
@@ -43,6 +44,11 @@ def familiari(student) -> set:
         for g in Guardian.objects.filter(student=student, is_active=True).select_related("user")
         if g.user.is_active
     }
+
+
+def _avvisa(sos):
+    """Notifica immediata vuota a chi riceve l'SOS (ADR-0046): l'app poi chiede i dettagli."""
+    push.avvisa(destinatari_scuola(sos.organization) | familiari(sos.student))
 
 
 def ruolo(user, sos):
@@ -110,6 +116,7 @@ def lancia(student, letture) -> SosAlert:
         organization=student.organization,
         sos=str(s.uid),
     )
+    _avvisa(s)
     return s
 
 
@@ -132,6 +139,7 @@ def annulla(student, sos, now=None):
         sos=str(sos.uid),
         stato="annullato",
     )
+    _avvisa(sos)
 
 
 def _controlla(user, sos, vedi_come, solo_scuola=False):
@@ -207,6 +215,7 @@ def sto_andando(user, sos, *, vedi_come=False):
         sos=str(sos.uid),
         stato="in_arrivo",
     )
+    _avvisa(sos)
 
 
 def chiudi(user, sos, esito, *, vedi_come=False):
@@ -230,6 +239,7 @@ def chiudi(user, sos, esito, *, vedi_come=False):
         sos=str(sos.uid),
         stato="chiuso",
     )
+    _avvisa(sos)
 
 
 def cancella_scaduti(oggi=None) -> int:
