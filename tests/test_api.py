@@ -129,3 +129,20 @@ def test_genitore_segnala_per_il_figlio(s):
 def test_genitore_non_segnala_per_altri(s):
     r = app(s.altro_genitore).post(A, {"figlio": s.studente.pk, "tipo": "bullismo"})
     assert r.status_code == 404
+
+
+def test_docenti_con_incarico_su_tutta_la_sezione(s):
+    from django.contrib.auth import get_user_model
+    from eduwisp_school.models import TeachingAssignment
+
+    from eduwisp_wellbeing.api import docenti_della_classe
+
+    u = get_user_model().objects.create_user("sezione", first_name="Docente", last_name="Sezione")
+    TeachingAssignment.objects.create(
+        organization=s.org,
+        teacher=u,
+        school_year=s.classe.school_year,
+        section=s.classe.section,
+        subject="Storia",
+    )
+    assert u.pk in [d["id"] for d in docenti_della_classe(s.studente)]
