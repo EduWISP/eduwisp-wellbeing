@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+"""SOS a scuola (ADR-0045): lancio dal tablet, zona dai beacon, chi lo vede, risposta."""
+
+from datetime import timedelta
+
+from django.utils import timezone
+from eduwisp_audit.models import AuditEvent
+from eduwisp_school.models import FloorPlan, PlanBeacon, PlanZone
+
+from eduwisp_wellbeing import sos
+from eduwisp_wellbeing.models import SosAlert
+
+from .test_api import app, tablet
+
+T = "/api/protocol/v0/sos"
+A = "/api/app/v1/sos"
+U = "e2c56db5-dffb-48d2-b060-d0f5a71096e0"
+
+
+def pianta(s):
+    sede = s.classe.section.site
+    p = FloorPlan.objects.create(
+        organization=s.org, site=sede, name="Piano terra", width_m=40, height_m=20
+    )
+    bagni = PlanZone.objects.create(
+        organization=s.org,
+        plan=p,
+        name="Bagni lato palestra",
+        polygon=[[0, 0], [10, 0], [10, 10], [0, 10]],
+    )
+    PlanZone.objects.create(
+        organization=s.org, plan=p, name="Atrio", polygon=[[10, 0], [40, 0], [40, 20], [10, 20]]
+    )
+    for i, (x, y) in enumerate([(3, 3), (8, 8), (30, 10)], start=1):
+        PlanBeacon.objects.create(
+            organization=s.org, plan=p, label=f"B{i}", uuid=U, major=1, minor=i, x=x, y=y
+        )
+    return p, bagni
+
+
+def lancia(s, letture=None):
+    return tablet(s).post(T, {"protocol_version": "0", "beacons": letture or []}, format="json")
+
+
+def test_sos_con_la_zona_dai_beacon(s):
+    _, bagni = pianta(s)
+    r = lancia(
+        s,
+        [
+            {"uuid": U, "major": 1, "minor": 1, "rssi": -55},
+            {"uuid": U, "major": 1, "minor": 2, "rssi": -60},
+            {"uuid": U, "major": 1, "minor": 3, "rssi": -90},
+        ],
+    )
+    assert r.status_code == 201
+    assert r.json()["zone"] == "Bagni lato palestra" and r.json()["undo_seconds"] == 10
+    a = SosAlert.objects.get()
+    assert a.zone == bagni and a.x is not None
+
+
+def test_sos_senza_beacon_parte_lo_stesso(s):
+    r = lancia(s)
+    assert r.status_code == 201 and r.json()["zone"] is None
+
+
+def test_sos_da_tablet_condiviso_rifiutato(s):
+    c = tablet(s, studente=False)
+    assert c.post(T, {"protocol_version": "0", "beacons": []}, format="json").status_code == 409
+
+
+def test_chi_vede_l_sos(s):
+    pianta(s)
+    lancia(s, [{"uuid": U, "major": 1, "minor": 1, "rssi": -55}])
+    uid = SosAlert.objects.get().uid
+    for u in (s.docente, s.coordinatore, s.referente, s.dirigente, s.vice, s.mamma, s.papa):
+        elenco = app(u).get(A).json()["attivi"]
+        assert [x["uid"] for x in elenco] == [str(uid)], u
+    for u in (s.it, s.altro_genitore, s.estraneo):
+        assert app(u).get(A).json()["attivi"] == []
+        assert app(u).get(f"{A}/{uid}").status_code == 404
+    # Il genitore vede la zona ma non può rispondere né leggere l'esito.
+    d = app(s.mamma).get(f"{A}/{uid}").json()
+    assert d["zona"] == "Bagni lato palestra" and d["puo_rispondere"] is False and "esito" not in d
+    assert app(s.mamma).post(f"{A}/{uid}/vado").status_code == 403
+    zone = {z["nome"]: z["questa"] for z in app(s.docente).get(f"{A}/{uid}/pianta").json()["zone"]}
+    assert zone == {"Bagni lato palestra": True, "Atrio": False}
+    assert AuditEvent.objects.filter(action="sos_view").count() == 1
+
+
+def test_sto_andando_e_chiusura(s):
+    lancia(s)
+    uid = SosAlert.objects.get().uid
+    d = app(s.docente).post(f"{A}/{uid}/vado").json()
+    assert d["stato"] == "in_arrivo" and d["chi_sta_andando"]
+    assert app(s.coordinatore).post(f"{A}/{uid}/vado").status_code == 400
+    assert (
+        app(s.coordinatore).post(f"{A}/{uid}/chiudi", {"esito": ""}, format="json").status_code
+        == 400
+    )
+    r = app(s.coordinatore).post(f"{A}/{uid}/chiudi", {"esito": "Tutto a posto"}, format="json")
+    assert r.json()["stato"] == "chiuso"
+    a = SosAlert.objects.get()
+    assert "posto" not in a.outcome_cipher and a.esito == "Tutto a posto"
+    assert app(s.docente).get(A).json()["attivi"] == []
+
+
+def test_lo_studente_annulla_entro_dieci_secondi(s):
+    r = lancia(s)
+    uid = r.json()["id"]
+    c = tablet(s)
+    a = SosAlert.objects.get()
+    a.created_at = timezone.now() - timedelta(seconds=30)
+    a.save(update_fields=["created_at"])
+    assert c.post(f"{T}/{uid}/cancel").status_code == 409
+    a.created_at = timezone.now()
+    a.save(update_fields=["created_at"])
+    assert c.post(f"{T}/{uid}/cancel").json()["status"] == "annullato"
+    assert app(s.docente).get(A).json()["attivi"] == []
+
+
+def test_cancellazione_dopo_un_anno(s):
+    lancia(s)
+    a = SosAlert.objects.get()
+    sos.chiudi(s.docente, a, "ok")
+    assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=364)) == 0
+    assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=367)) == 1

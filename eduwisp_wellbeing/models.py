@@ -173,3 +173,73 @@ class ReportNote(OrganizationOwned):
     @property
     def text(self) -> str:
         return decifra(self.text_cipher, f"report-note:{self.report.uid}")
+
+
+class SosStatus(models.TextChoices):
+    ATTIVO = "attivo", "attivo"
+    IN_ARRIVO = "in_arrivo", "qualcuno sta andando"
+    CHIUSO = "chiuso", "chiuso"
+    ANNULLATO = "annullato", "annullato dallo studente"
+
+
+class SosAlert(OrganizationOwned):
+    """SOS lanciato dal tablet personale di uno studente (ADR-0045).
+
+    Si conserva solo il risultato della posizione (pianta, zona, punto), mai le letture dei
+    beacon. L'esito scritto da chi chiude è cifrato.
+    """
+
+    uid = models.UUIDField("identificativo", default=uuid.uuid4, unique=True, editable=False)
+    student = models.ForeignKey(
+        "eduwisp_school.Student",
+        on_delete=models.CASCADE,
+        related_name="+",
+        verbose_name="studente",
+    )
+    status = models.CharField(
+        "stato", max_length=10, choices=SosStatus.choices, default=SosStatus.ATTIVO
+    )
+    plan = models.ForeignKey(
+        "eduwisp_school.FloorPlan",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    zone = models.ForeignKey(
+        "eduwisp_school.PlanZone",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    x = models.FloatField(null=True, blank=True)
+    y = models.FloatField(null=True, blank=True)
+    uncertainty_m = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    responder = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    responded_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    outcome_cipher = models.TextField(blank=True, editable=False)
+    delete_after = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "SOS"
+        verbose_name_plural = "SOS"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"SOS {self.created_at:%d/%m %H:%M} ({self.get_status_display()})"
+
+    @property
+    def esito(self):
+        return decifra(self.outcome_cipher, f"sos:{self.uid}") if self.outcome_cipher else ""
+
+    @esito.setter
+    def esito(self, valore):
+        self.outcome_cipher = cifra(valore, f"sos:{self.uid}") if valore else ""

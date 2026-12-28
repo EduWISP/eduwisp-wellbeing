@@ -24,8 +24,8 @@ from eduwisp_users.apiauth import BaseApp
 from eduwisp_users.contesto import contesto_base
 from rest_framework.response import Response
 
-from . import regole
-from .models import Report, ReportKind
+from . import regole, sos
+from .models import Report, ReportKind, SosAlert
 
 
 def docenti_della_classe(student):
@@ -207,3 +207,113 @@ class Azione(BaseApp):
         else:
             raise Http404
         return Response({"stato": r.status, "il": timezone.now().isoformat()})
+
+
+# SOS (ADR-0045) ---------------------------------------------------------------------------
+
+
+class SosTablet(_DalTablet):
+    def post(self, request):
+        s, err = self.studente(request)
+        if err:
+            return err
+        data = self.validated("sos", request.data)
+        nuovo = sos.lancia(s, data.get("beacons", []))
+        return Response(
+            {
+                "protocol_version": PROTOCOL_VERSION,
+                "id": str(nuovo.uid),
+                "zone": nuovo.zone.name if nuovo.zone_id else None,
+                "undo_seconds": sos.ANNULLA_SECONDI,
+            },
+            status=201,
+        )
+
+
+class SosAnnullaTablet(_DalTablet):
+    def post(self, request, uid):
+        s, err = self.studente(request)
+        if err:
+            return err
+        alert = SosAlert.objects.filter(uid=uid, student=s).first()
+        if alert is None:
+            return error("not_found", "SOS non trovato.", 404)
+        try:
+            sos.annulla(s, alert)
+        except ValidationError as e:
+            return error("too_late", e.messages[0], 409)
+        return Response({"protocol_version": PROTOCOL_VERSION, "status": alert.status})
+
+
+def _sos(ctx, uid):
+    try:
+        return sos.visibili_a(ctx.user, ctx.organization).get(uid=uid)
+    except (SosAlert.DoesNotExist, ValidationError, ValueError):
+        raise Http404 from None
+
+
+class ElencoSos(BaseApp):
+    """SOS attivi (in cima a tutto nelle app) e gli ultimi chiusi."""
+
+    def get(self, request):
+        ctx = contesto_base(request)
+        if ctx.vedi_come or ctx.organization is None:
+            return Response({"attivi": [], "recenti": []})
+        qs = sos.visibili_a(ctx.user, ctx.organization).select_related(
+            "student", "zone", "plan__site", "responder"
+        )
+        attivi = [sos.dati(a, sos.ruolo(ctx.user, a)) for a in sos.attivi(qs)[:20]]
+        recenti = [
+            {
+                "uid": str(a.uid),
+                "studente": a.student.display_name,
+                "il": a.created_at.isoformat(),
+                "stato": a.status,
+            }
+            for a in qs.exclude(uid__in=[x["uid"] for x in attivi])[:20]
+        ]
+        return Response({"attivi": attivi, "recenti": recenti})
+
+
+class DettaglioSos(BaseApp):
+    def get(self, request, uid):
+        ctx = contesto_base(request)
+        return Response(sos.apri(ctx.user, _sos(ctx, uid), vedi_come=ctx.vedi_come))
+
+
+class AzioneSos(BaseApp):
+    def post(self, request, uid, azione):
+        ctx = contesto_base(request)
+        a = _sos(ctx, uid)
+        if azione == "vado":
+            sos.sto_andando(ctx.user, a, vedi_come=ctx.vedi_come)
+        elif azione == "chiudi":
+            sos.chiudi(ctx.user, a, request.data.get("esito", ""), vedi_come=ctx.vedi_come)
+        else:
+            raise Http404
+        return Response(sos.dati(a, sos.ruolo(ctx.user, a)))
+
+
+class PiantaSos(BaseApp):
+    """Disegno della pianta di un SOS visibile all'utente, con le zone: per mostrare il punto."""
+
+    def get(self, request, uid):
+        ctx = contesto_base(request)
+        a = _sos(ctx, uid)
+        if a.plan_id is None:
+            raise Http404
+        p = a.plan
+        return Response(
+            {
+                "nome": f"{p.site.name} · {p.name}",
+                "larghezza_m": float(p.width_m),
+                "altezza_m": float(p.height_m),
+                "zone": [
+                    {"nome": z.name, "poligono": z.polygon, "questa": z.pk == a.zone_id}
+                    for z in p.zones.all()
+                ],
+                "x": a.x,
+                "y": a.y,
+                "incertezza_m": a.uncertainty_m,
+            }
+        )

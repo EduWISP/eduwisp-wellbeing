@@ -20,4 +20,13 @@ urlpatterns = [
         name="segnalazione_azione",
     ),
     path(P + "figli/<int:pk>/docenti", api.DocentiFiglio.as_view(), name="docenti_figlio"),
+    # SOS (ADR-0045)
+    path("api/protocol/v0/sos", api.SosTablet.as_view(), name="sos_tablet"),
+    path(
+        "api/protocol/v0/sos/<uuid:uid>/cancel", api.SosAnnullaTablet.as_view(), name="sos_annulla"
+    ),
+    path(P + "sos", api.ElencoSos.as_view(), name="sos"),
+    path(P + "sos/<uuid:uid>", api.DettaglioSos.as_view(), name="sos_dettaglio"),
+    path(P + "sos/<uuid:uid>/pianta", api.PiantaSos.as_view(), name="sos_pianta"),
+    path(P + "sos/<uuid:uid>/<slug:azione>", api.AzioneSos.as_view(), name="sos_azione"),
 ]

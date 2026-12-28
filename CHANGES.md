@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- SOS a scuola (ADR-0045, proposta): `POST /api/protocol/v0/sos` dal tablet personale con le letture dei beacon, zona calcolata sulla pianta, annullabile entro 10 secondi; per le app `GET /api/app/v1/sos` (attivi e recenti), dettaglio, pianta, «vado» e «chiudi». Lo vedono docenti, dirigenza e genitori dello studente; esito cifrato, cancellazione un anno dopo.
+
 - Corretto: l'elenco dei docenti della classe ignorava gli incarichi su tutta la sezione, che in eduwisp-school valgono per ogni classe della sezione.
 
 - API delle segnalazioni: dal tablet dello studente (protocollo v0, docenti della classe e invio) e dalle app (elenco, dettaglio, segnalazione del genitore, presa in carico, chiusura, note). 15 test in più.
