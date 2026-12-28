@@ -125,3 +125,16 @@ def test_cancellazione_dopo_un_anno(s):
     sos.chiudi(s.docente, a, "ok")
     assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=364)) == 0
     assert sos.cancella_scaduti(timezone.localdate() + timedelta(days=367)) == 1
+
+
+def test_avviso_immediato_a_chi_vede_l_sos(s, monkeypatch):
+    avvisati = []
+    monkeypatch.setattr(
+        sos.push, "avvisa", lambda utenti: avvisati.append({u.username for u in utenti})
+    )
+    lancia(s)
+    visti = {"docente", "coordinatore", "referente", "dirigente", "vice", "mamma", "papa"}
+    assert avvisati == [visti]
+    uid = SosAlert.objects.get().uid
+    app(s.docente).post(f"{A}/{uid}/vado")
+    assert len(avvisati) == 2 and avvisati[1] == visti

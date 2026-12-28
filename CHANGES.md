@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Notifica immediata vuota (ADR-0046) quando parte, si annulla, è preso in carico o si chiude un SOS, e a ogni nuova segnalazione (mai al docente segnalato). / *Immediate empty notification on SOS and new reports.*
+
 - SOS a scuola (ADR-0045, proposta): `POST /api/protocol/v0/sos` dal tablet personale con le letture dei beacon, zona calcolata sulla pianta, annullabile entro 10 secondi; per le app `GET /api/app/v1/sos` (attivi e recenti), dettaglio, pianta, «vado» e «chiudi». Lo vedono docenti, dirigenza e genitori dello studente; esito cifrato, cancellazione un anno dopo.
 
 - Corretto: l'elenco dei docenti della classe ignorava gli incarichi su tutta la sezione, che in eduwisp-school valgono per ogni classe della sezione.

@@ -31,6 +31,7 @@ from eduwisp_school.models import (
     StudentEnrollment,
     TeachingAssignment,
 )
+from eduwisp_users import push
 from eduwisp_users.cifratura import cifra
 from eduwisp_users.models import Membership, Role
 
@@ -203,6 +204,14 @@ def _nuova(org, kind, student, testo, dove, da_quando, docente, genitore, etiche
             organization=org,
             report=str(report.uid),
             tipo=kind,
+        )
+        # Notifica immediata vuota (ADR-0046); mai al docente segnalato.
+        push.avvisa(
+            {
+                p
+                for p in destinatari(report) | familiari(report)
+                if p.pk != report.reported_teacher_id
+            }
         )
     return report
 
