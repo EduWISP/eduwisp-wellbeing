@@ -12,8 +12,11 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 INSTALLED_APPS = [
     "eduwisp_users",
     "eduwisp_school",
+    "eduwisp_devices",
     "eduwisp_audit",
+    "eduwisp_apps",
     "eduwisp_wellbeing",
+    "rest_framework",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

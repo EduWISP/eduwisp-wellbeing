@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+"""API delle segnalazioni (ADR-0043).
+
+- Protocollo v0, dal tablet dello studente: elenco dei docenti della classe e invio.
+- App v1, per chi riceve e per i genitori: elenco, dettaglio, invio, presa in carico,
+  chiusura e note. Le regole su chi vede cosa stanno tutte in ``regole``.
+"""
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.utils import timezone
+from eduwisp_apps.policy import studente_del_dispositivo
+from eduwisp_devices.api.views import ProtocolView, error
+from eduwisp_protocol import PROTOCOL_VERSION
+from eduwisp_school.models import (
+    Guardian,
+    StudentEnrollment,
+    TeachingAssignment,
+)
+from eduwisp_users.apiauth import BaseApp
+from eduwisp_users.contesto import contesto_base
+from rest_framework.response import Response
+
+from . import regole
+from .models import Report, ReportKind
+
+
+def docenti_della_classe(student):
+    """Docenti della classe attuale dello studente: solo id e nome."""
+    iscrizione = (
+        StudentEnrollment.objects.filter(
+            student=student, school_class__school_year__is_current=True
+        )
+        .select_related("school_class")
+        .first()
+    )
+    if iscrizione is None:
+        return []
+    utenti = {
+        a.teacher
+        for a in TeachingAssignment.objects.filter(
+            school_class=iscrizione.school_class, school_year__is_current=True
+        ).select_related("teacher")
+    }
+    return sorted(
+        ({"id": u.pk, "name": u.get_full_name() or u.get_username()} for u in utenti),
+        key=lambda d: d["name"],
+    )
+
+
+def _docente(student, pk):
+    if pk is None:
+        return None
+    for d in docenti_della_classe(student):
+        if d["id"] == pk:
+            return get_user_model().objects.get(pk=pk)
+    raise ValidationError("Il docente non insegna nella classe.")
+
+
+# Protocollo v0 (tablet dello studente) ---------------------------------------------------
+
+
+class _DalTablet(ProtocolView):
+    def studente(self, request):
+        device, err = self.authenticated_device(request)
+        if err:
+            return None, err
+        s = studente_del_dispositivo(device)
+        if s is None:
+            return None, error(
+                "not_personal_device", "Le segnalazioni partono solo dai tablet personali.", 409
+            )
+        return s, None
+
+
+class DocentiTablet(_DalTablet):
+    def get(self, request):
+        s, err = self.studente(request)
+        if err:
+            return err
+        return Response({"protocol_version": PROTOCOL_VERSION, "teachers": docenti_della_classe(s)})
+
+
+class SegnalazioneTablet(_DalTablet):
+    def post(self, request):
+        s, err = self.studente(request)
+        if err:
+            return err
+        data = self.validated("report", request.data)
+        try:
+            r = regole.crea_da_studente(
+                s,
+                data["kind"],
+                testo=data.get("text", ""),
+                dove=data.get("place", ""),
+                da_quando=data.get("since", ""),
+                docente=_docente(s, data.get("teacher")),
+            )
+        except ValidationError as e:
+            return error("invalid_request", " ".join(e.messages), 400)
+        return Response({"protocol_version": PROTOCOL_VERSION, "id": str(r.uid)}, status=201)
+
+
+# App v1 (personale e genitori) -----------------------------------------------------------
+
+
+def _breve(report, user):
+    r = regole.ruolo(user, report)
+    d = {
+        "uid": str(report.uid),
+        "tipo": report.kind,
+        "stato": report.status,
+        "inviata_il": report.created_at.isoformat(),
+    }
+    if r == regole.RICEVENTE:
+        d["studente"] = report.student.display_name
+    return d
+
+
+def _trova(ctx, uid):
+    try:
+        return regole.visibili_a(ctx.user, ctx.organization).get(uid=uid)
+    except (Report.DoesNotExist, ValidationError, ValueError):
+        raise Http404 from None
+
+
+def _json(d):
+    return {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in d.items()}
+
+
+class Segnalazioni(BaseApp):
+    def get(self, request):
+        ctx = contesto_base(request)
+        if ctx.vedi_come or ctx.organization is None:
+            return Response([])
+        elenco = regole.visibili_a(ctx.user, ctx.organization).select_related("student")
+        return Response([_breve(r, ctx.user) for r in elenco[:200]])
+
+    def post(self, request):
+        """Un genitore segnala per il proprio figlio."""
+        ctx = contesto_base(request)
+        g = Guardian.objects.filter(
+            user=ctx.user,
+            student_id=request.data.get("figlio"),
+            is_active=True,
+            organization=ctx.organization,
+        ).first()
+        if g is None:
+            raise Http404
+        tipo = request.data.get("tipo")
+        if tipo not in ReportKind.values:
+            raise ValidationError("Tipo di segnalazione non valido.")
+        pk = request.data.get("docente")
+        r = regole.crea_da_genitore(
+            ctx.user,
+            g.student,
+            tipo,
+            testo=str(request.data.get("testo", "")),
+            dove=str(request.data.get("dove", "")),
+            da_quando=str(request.data.get("da_quando", "")),
+            docente=_docente(g.student, int(pk)) if pk else None,
+        )
+        return Response({"uid": str(r.uid)}, status=201)
+
+
+class DocentiFiglio(BaseApp):
+    def get(self, request, pk):
+        ctx = contesto_base(request)
+        g = Guardian.objects.filter(
+            user=ctx.user, student_id=pk, is_active=True, organization=ctx.organization
+        ).first()
+        if g is None:
+            raise Http404
+        return Response(docenti_della_classe(g.student))
+
+
+class Segnalazione(BaseApp):
+    def get(self, request, uid):
+        ctx = contesto_base(request)
+        r = _trova(ctx, uid)
+        dati = regole.apri(ctx.user, r, vedi_come=ctx.vedi_come)
+        dati["note"] = [_json(n) for n in dati.get("note", [])] if "note" in dati else None
+        if dati["note"] is None:
+            del dati["note"]
+        return Response(_json(dati))
+
+
+class Azione(BaseApp):
+    def post(self, request, uid, azione):
+        ctx = contesto_base(request)
+        r = _trova(ctx, uid)
+        if azione == "prendi":
+            regole.prendi_in_carico(ctx.user, r, vedi_come=ctx.vedi_come)
+        elif azione == "chiudi":
+            regole.chiudi(ctx.user, r, str(request.data.get("motivo", "")), vedi_come=ctx.vedi_come)
+        elif azione == "nota":
+            regole.aggiungi_nota(
+                ctx.user, r, str(request.data.get("testo", "")), vedi_come=ctx.vedi_come
+            )
+        else:
+            raise Http404
+        return Response({"stato": r.status, "il": timezone.now().isoformat()})
