@@ -3,6 +3,7 @@
 from django.core.management.base import BaseCommand
 
 from eduwisp_wellbeing.regole import cancella_scadute
+from eduwisp_wellbeing.sos import cancella_scaduti
 
 
 class Command(BaseCommand):
@@ -10,3 +11,4 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(f"Segnalazioni cancellate: {cancella_scadute()}")
+        self.stdout.write(f"SOS cancellati: {cancella_scaduti()}")
