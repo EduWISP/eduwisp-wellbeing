@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Segnalazioni: campo «riguarda» (chi segnala, oppure uno o più compagni che non hanno il coraggio di farlo), dal tablet (`about`) e nel dettaglio per chi la riceve. / *Reports record whether they concern the reporter or classmates.*
+
 - Le segnalazioni di bullismo e cyberbullismo restano fino alla fine prevista della quinta superiore dello studente (dalla classe attuale o, senza classe, dall'età), mai meno di un anno dopo la chiusura; se lo studente è ancora iscritto la cancellazione si rinvia. Le altre segnalazioni restano un anno. / *Bullying reports are kept until the end of the student's upper secondary school.*
 
 - Notifica immediata vuota (ADR-0046) quando parte, si annulla, è preso in carico o si chiude un SOS, e a ogni nuova segnalazione (mai al docente segnalato). / *Immediate empty notification on SOS and new reports.*
