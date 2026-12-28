@@ -26,7 +26,9 @@ from eduwisp_wellbeing.models import BullyingReferent
 
 
 def _utente(nome, org, ruolo, **kw):
-    u = get_user_model().objects.create_user(nome, password="x-non-usata-1")
+    u = get_user_model().objects.create_user(
+        nome, email=f"{nome}@scuola.example", password="x-non-usata-1"
+    )
     Membership.objects.create(user=u, organization=org, role=ruolo, **kw)
     return u
 

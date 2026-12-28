@@ -120,6 +120,10 @@ class Report(OrganizationOwned):
     closed_at = models.DateTimeField("chiusa il", null=True, blank=True)
     closed_reason = models.CharField("motivo della chiusura", max_length=300, blank=True)
     delete_after = models.DateField("da cancellare dopo il", null=True, blank=True)
+    # Blocco per le autorità: finché è attivo la segnalazione non si cancella.
+    legal_hold = models.CharField(
+        "bloccata per le autorità (riferimento)", max_length=200, blank=True
+    )
     same_organization_fields = ("student",)
 
     class Meta:
@@ -237,6 +241,7 @@ class SosAlert(OrganizationOwned):
     )
     outcome_cipher = models.TextField(blank=True, editable=False)
     delete_after = models.DateField(null=True, blank=True)
+    legal_hold = models.CharField(max_length=200, blank=True)
 
     class Meta:
         verbose_name = "SOS"

@@ -244,7 +244,9 @@ def chiudi(user, sos, esito, *, vedi_come=False):
 
 def cancella_scaduti(oggi=None) -> int:
     oggi = oggi or timezone.localdate()
-    scaduti = list(SosAlert.objects.filter(delete_after__lt=oggi).select_related("organization"))
+    scaduti = list(
+        SosAlert.objects.filter(delete_after__lt=oggi, legal_hold="").select_related("organization")
+    )
     for s in scaduti:
         record(
             Action.SOS_DELETE,
