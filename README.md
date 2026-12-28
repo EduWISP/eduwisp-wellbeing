@@ -6,9 +6,12 @@
 
 Canale di segnalazione, gestione riservata dei casi di cyberbullismo, prevenzione e benessere digitale. Non è uno strumento di sorveglianza.
 
-> 🚧 **Stato: progettazione.** Questo repository non contiene ancora codice. La progettazione è nella [documentazione EduWISP](https://eduwisp.org/docs/moduli/cyberbullismo/).
+> 🚧 **Stato: prima versione, solo per la demo con dati fittizi.** Regole delle segnalazioni di bullismo e sui docenti ([ADR-0043](https://eduwisp.org/docs/decisioni/0043-segnalazioni-bullismo-e-docenti/)): chi riceve, chi non vede mai, registro, cifratura e cancellazione dopo un anno. Le app e le API arrivano dopo. Prima dell'uso reale serve la [DPIA](https://eduwisp.org/docs/sicurezza-privacy/dpia-segnalazioni/) validata dall'RPD.
 
-🇬🇧 *Reporting channel, confidential cyberbullying case management, prevention and digital wellbeing. Not a surveillance tool. **Status: design phase**, no code yet. See the [design docs](https://eduwisp.org/docs/en/modules/cyberbullying/).*
+- `eduwisp_wellbeing.regole`: unica porta per creare, aprire e gestire una segnalazione.
+- `manage.py cancella_segnalazioni_scadute`: da lanciare ogni giorno.
+
+🇬🇧 *Reporting channel, confidential cyberbullying case management, prevention and digital wellbeing. Not a surveillance tool. **Status: first version, demo only** (ADR-0043 report rules: recipients, isolation, audit, encryption, deletion after one year). See the [design docs](https://eduwisp.org/docs/en/modules/cyberbullying/).*
 
 ## Documentazione / Documentation
 
