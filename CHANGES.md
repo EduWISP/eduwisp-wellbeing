@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Azioni del personale su segnalazioni e SOS firmate dal telefono (ADR-0047); la firma finisce nel registro. / *Staff actions signed by the phone.*
+
 - Estrazione per le autorità: comando `estrai_per_autorita` per l'amministratore IT (riferimento della richiesta obbligatorio, file 0600, impronta SHA-256), registrata nel registro, con blocco della cancellazione (`--sblocca` per toglierlo) ed email a dirigente e vicepresidi senza il contenuto. / *Authority export with legal hold and notice to the head teacher.*
 - SOS: non si cancellano più, si archiviano. Chi archivia sceglie l'esito (pericolo reale, falso allarme, infondato, errore, altro), spiega il perché (almeno 20 caratteri per falso e infondato) e firma confermando la propria password; il server sigilla l'archiviazione (HMAC-SHA256) e ogni modifica successiva si riconosce. / *SOS alerts are archived with a signed, documented outcome.*
 

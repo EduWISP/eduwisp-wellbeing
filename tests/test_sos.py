@@ -168,3 +168,42 @@ def test_avviso_immediato_a_chi_vede_l_sos(s, monkeypatch):
     uid = SosAlert.objects.get().uid
     app(s.docente).post(f"{A}/{uid}/vado")
     assert len(avvisati) == 2 and avvisati[1] == visti
+
+
+def test_azione_firmata_dal_telefono(s):
+    import base64
+    import json
+    import time
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from eduwisp_audit.models import Action
+    from eduwisp_users import firma
+    from eduwisp_users.models import AppToken, SigningKey
+    from rest_framework.test import APIClient
+
+    lancia(s)
+    uid = SosAlert.objects.get().uid
+    token, cred = AppToken.issue(s.docente, "telefono")
+    priv = ec.generate_private_key(ec.SECP256R1())
+    der = priv.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    SigningKey.objects.create(token=token, public_key=base64.b64encode(der).decode())
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION="Bearer " + cred)
+    percorso = f"{A}/{uid}/vado"
+    assert c.post(percorso, {}, format="json").status_code == 403  # senza firma
+    corpo = json.dumps({}).encode()
+    ora = int(time.time())
+    sig = priv.sign(firma.testo("POST", percorso, ora, corpo), ec.ECDSA(hashes.SHA256()))
+    r = c.post(
+        percorso,
+        corpo,
+        content_type="application/json",
+        HTTP_X_EDUWISP_ORA=str(ora),
+        HTTP_X_EDUWISP_FIRMA=base64.b64encode(sig).decode(),
+    )
+    assert r.status_code == 200
+    ev = AuditEvent.objects.filter(action=Action.SOS_UPDATE).latest("id")
+    assert ev.details["firma"]["firmata"] is True

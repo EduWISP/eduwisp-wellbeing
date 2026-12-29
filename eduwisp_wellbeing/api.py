@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from eduwisp_apps.policy import studente_del_dispositivo
+from eduwisp_audit.log import con_firma
 from eduwisp_devices.api.views import ProtocolView, error
 from eduwisp_protocol import PROTOCOL_VERSION
 from eduwisp_school.models import (
@@ -20,6 +21,7 @@ from eduwisp_school.models import (
     StudentEnrollment,
     TeachingAssignment,
 )
+from eduwisp_users import firma
 from eduwisp_users.apiauth import BaseApp
 from eduwisp_users.contesto import contesto_base
 from rest_framework.response import Response
@@ -193,8 +195,17 @@ class Segnalazione(BaseApp):
         return Response(_json(dati))
 
 
-class Azione(BaseApp):
-    def post(self, request, uid, azione):
+class _Firmata(BaseApp):
+    """Azione del personale: firmata dal telefono (ADR-0047), con la firma nel registro."""
+
+    def post(self, request, *args, **kwargs):
+        dati = firma.verifica(request)
+        with con_firma(dati):
+            return self.azione(request, *args, **kwargs)
+
+
+class Azione(_Firmata):
+    def azione(self, request, uid, azione):
         ctx = contesto_base(request)
         r = _trova(ctx, uid)
         if azione == "prendi":
@@ -282,8 +293,8 @@ class DettaglioSos(BaseApp):
         return Response(sos.apri(ctx.user, _sos(ctx, uid), vedi_come=ctx.vedi_come))
 
 
-class AzioneSos(BaseApp):
-    def post(self, request, uid, azione):
+class AzioneSos(_Firmata):
+    def azione(self, request, uid, azione):
         ctx = contesto_base(request)
         a = _sos(ctx, uid)
         if azione == "vado":

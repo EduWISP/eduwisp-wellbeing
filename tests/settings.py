@@ -54,3 +54,8 @@ USE_TZ = True
 STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 EDUWISP_CIPHER_KEYS = ["AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="]
+
+# Firma delle azioni (ADR-0047): nei test il periodo di passaggio non finisce mai.
+import datetime as _dt  # noqa: E402
+
+EDUWISP_FIRMA_OBBLIGATORIA_DAL = _dt.date(2999, 1, 1)
